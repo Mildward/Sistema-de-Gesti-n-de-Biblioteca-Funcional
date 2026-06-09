@@ -1,134 +1,47 @@
-"""
-Modulo: filtros.py
-Descripcion: Funciones puras de filtrado y composicion.
-Aplica el paradigma funcional: composicion de funciones, funciones de orden superior,
-sin efectos secundarios.
-"""
-
-from typing import Callable, Tuple, List
 from functools import reduce
-from modulos.libro import Libro
 
+# ── FILTROS ──────────────────────────────────────────────
+def filtrar_disponibles(libros: list) -> list:
+    return list(filter(lambda l: l["stock_disp"] > 0, libros))
 
-# Tipo alias para claridad
-ColeccionLibros = Tuple[Libro, ...]
-PredicadoLibro = Callable[[Libro], bool]
+def filtrar_por_categoria(libros: list, id_categoria: int) -> list:
+    return list(filter(lambda l: id_categoria in l.get("categorias", []), libros))
 
+def filtrar_activos(registros: list) -> list:
+    return list(filter(lambda r: r["activo"] == 1, registros))
 
-# Funciones puras de predicado (devuelven True/False para cada libro)
+def filtrar_prestamos_vencidos(prestamos: list) -> list:
+    return list(filter(lambda p: p["estado"] == "vencido", prestamos))
 
-def por_titulo(termino: str) -> PredicadoLibro:
-    termino_lower = termino.lower().strip()
-    return lambda libro: termino_lower in libro.titulo.lower()
+def filtrar_multas_pendientes(multas: list) -> list:
+    return list(filter(lambda m: m["pagada"] == 0, multas))
 
+def filtrar_por_texto(registros: list, campo: str, texto: str) -> list:
+    texto_lower = texto.lower()
+    return list(filter(lambda r: texto_lower in str(r.get(campo, "")).lower(), registros))
 
-def por_autor(termino: str) -> PredicadoLibro:
-    termino_lower = termino.lower().strip()
-    return lambda libro: termino_lower in libro.autor.lower()
+# ── TRANSFORMACIONES ──────────────────────────────────────
+def extraer_titulos(libros: list) -> list:
+    return list(map(lambda l: l["titulo"], libros))
 
+def extraer_nombres_usuarios(usuarios: list) -> list:
+    return list(map(lambda u: f"{u['nombres']} {u['apellidos']}", usuarios))
 
-def por_genero(genero: str) -> PredicadoLibro:
-    genero_lower = genero.lower().strip()
-    return lambda libro: libro.genero.lower() == genero_lower
+def calcular_multas(prestamos: list, monto_por_dia: float = 0.50) -> list:
+    from datetime import date
+    def agregar_monto(p):
+        if p["estado"] == "vencido":
+            dias = (date.today() - p["fecha_limite"]).days
+            return {**p, "monto_multa": round(dias * monto_por_dia, 2)}
+        return {**p, "monto_multa": 0.0}
+    return list(map(agregar_monto, prestamos))
 
+# ── REDUCCIONES ───────────────────────────────────────────
+def total_multas_pendientes(multas: list) -> float:
+    return round(reduce(lambda acc, m: acc + m["monto"], multas, 0.0), 2)
 
-def por_anio(anio: int) -> PredicadoLibro:
-    return lambda libro: libro.anio == anio
+def contar_prestamos_activos(prestamos: list) -> int:
+    return reduce(lambda acc, p: acc + (1 if p["estado"] == "activo" else 0), prestamos, 0)
 
-
-def por_anio_rango(desde: int, hasta: int) -> PredicadoLibro:
-    return lambda libro: desde <= libro.anio <= hasta
-
-
-def por_disponible() -> PredicadoLibro:
-    return lambda libro: libro.disponible is True
-
-
-def por_no_disponible() -> PredicadoLibro:
-    return lambda libro: libro.disponible is False
-
-
-def por_busqueda_general(termino: str) -> PredicadoLibro:
-    t = termino.lower().strip()
-    return lambda libro: (
-        t in libro.titulo.lower() or
-        t in libro.autor.lower() or
-        t in libro.genero.lower() or
-        t in str(libro.anio)
-    )
-
-
-# Funcion de orden superior: compone multiples predicados con AND logico
-def componer_filtros(*predicados: PredicadoLibro) -> PredicadoLibro:
-    if not predicados:
-        return lambda _: True
-    return lambda libro: all(p(libro) for p in predicados)
-
-
-# Funcion pura: aplica un predicado a la coleccion
-def aplicar_filtro(coleccion: ColeccionLibros,
-                   predicado: PredicadoLibro) -> ColeccionLibros:
-    return tuple(filter(predicado, coleccion))
-
-
-# Funcion pura: aplica multiples filtros encadenados
-def aplicar_filtros(coleccion: ColeccionLibros,
-                    *predicados: PredicadoLibro) -> ColeccionLibros:
-    predicado_compuesto = componer_filtros(*predicados)
-    return aplicar_filtro(coleccion, predicado_compuesto)
-
-
-# Funciones de ordenamiento (puras, devuelven nueva tupla)
-
-def ordenar_por(coleccion: ColeccionLibros, campo: str,
-                ascendente: bool = True) -> ColeccionLibros:
-    campos_validos = {"titulo", "autor", "anio", "genero"}
-    if campo not in campos_validos:
-        return coleccion
-    return tuple(sorted(coleccion, key=lambda l: getattr(l, campo),
-                         reverse=not ascendente))
-
-
-# Funcion pura: paginacion
-def paginar(coleccion: ColeccionLibros, por_pagina: int,
-            pagina: int) -> ColeccionLibros:
-    inicio = (pagina - 1) * por_pagina
-    fin = inicio + por_pagina
-    return coleccion[inicio:fin]
-
-
-# Funcion de reduccion: obtiene valores unicos de un campo
-def valores_unicos(coleccion: ColeccionLibros, campo: str) -> Tuple[str, ...]:
-    return tuple(sorted(set(
-        str(getattr(l, campo)) for l in coleccion
-    )))
-
-
-# Funcion de reduccion: cuenta por categoria
-def contar_por_campo(coleccion: ColeccionLibros, campo: str) -> dict:
-    return reduce(
-        lambda acc, libro: {
-            **acc,
-            str(getattr(libro, campo)): acc.get(str(getattr(libro, campo)), 0) + 1
-        },
-        coleccion,
-        {}
-    )
-
-
-# Estadisticas usando reduce (sin loops imperativos)
-def estadisticas(coleccion: ColeccionLibros) -> dict:
-    if not coleccion:
-        return {"total": 0, "disponibles": 0, "no_disponibles": 0,
-                "anio_min": 0, "anio_max": 0, "generos": 0}
-
-    disponibles = len(tuple(filter(por_disponible(), coleccion)))
-
-    return {
-        "total": len(coleccion),
-        "disponibles": disponibles,
-        "no_disponibles": len(coleccion) - disponibles,
-        "anio_min": min(l.anio for l in coleccion),
-        "anio_max": max(l.anio for l in coleccion),
-        "generos": len(set(l.genero for l in coleccion))
-    }
+def total_libros_disponibles(libros: list) -> int:
+    return reduce(lambda acc, l: acc + l["stock_disp"], libros, 0)
