@@ -5,6 +5,26 @@ CREATE DATABASE IF NOT EXISTS biblioteca_db
 
 USE biblioteca_db;
 
+CREATE TABLE IF NOT EXISTS cuentas (
+    id_cuenta    INT          NOT NULL AUTO_INCREMENT,
+    username     VARCHAR(50)  NOT NULL UNIQUE,
+    password     VARCHAR(255) NOT NULL,
+    rol          ENUM('admin', 'bibliotecario', 'lector') NOT NULL DEFAULT 'lector',
+    id_usuario   INT,
+    activo       BOOLEAN      DEFAULT 1,
+    fecha_reg    DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    ultimo_login DATETIME,
+
+    PRIMARY KEY (id_cuenta),
+    FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE SET NULL
+);
+
+INSERT INTO cuentas (username, password, rol, id_usuario) VALUES
+('admin',        SHA2('admin123',   256), 'admin',         NULL),
+('bibliotecario',SHA2('biblio123',  256), 'bibliotecario', NULL),
+('lector01',     SHA2('lector123',  256), 'lector',        1),
+('lector02',     SHA2('lector456',  256), 'lector',        2);
+
 CREATE TABLE IF NOT EXISTS libros (
     id_libro     INT          NOT NULL AUTO_INCREMENT,
     isbn         VARCHAR(20)  NOT NULL UNIQUE,
